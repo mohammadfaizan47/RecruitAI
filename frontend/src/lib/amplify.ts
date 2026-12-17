@@ -1,4 +1,6 @@
 import { Amplify } from "aws-amplify";
+import { cognitoUserPoolsTokenProvider } from "aws-amplify/auth/cognito";
+import { sessionStorage } from "aws-amplify/utils";
 
 Amplify.configure(
   {
@@ -13,3 +15,6 @@ Amplify.configure(
   },
   { ssr: true }
 );
+
+// Store Cognito authentication tokens for the browser session.
+cognitoUserPoolsTokenProvider.setKeyValueStorage(sessionStorage);
