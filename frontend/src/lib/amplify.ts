@@ -1,6 +1,6 @@
 import { Amplify } from "aws-amplify";
 import { cognitoUserPoolsTokenProvider } from "aws-amplify/auth/cognito";
-import { sessionStorage } from "aws-amplify/utils";
+import { CookieStorage } from "aws-amplify/utils";
 
 Amplify.configure(
   {
@@ -16,5 +16,12 @@ Amplify.configure(
   { ssr: true }
 );
 
-// Store Cognito authentication tokens for the browser session.
-cognitoUserPoolsTokenProvider.setKeyValueStorage(sessionStorage);
+// Share authentication across tabs using a browser-session cookie.
+cognitoUserPoolsTokenProvider.setKeyValueStorage(
+  new CookieStorage({
+    expires: undefined,
+    path: "/",
+    sameSite: "lax",
+    secure: true,
+  })
+);
