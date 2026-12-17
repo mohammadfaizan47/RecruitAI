@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   signIn,
-  signOut,
   confirmSignIn,
   resetPassword,
   confirmResetPassword,
@@ -27,34 +26,16 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [sessionCheckComplete, setSessionCheckComplete] = useState(false);
 
-  // Always show the login page when /login is opened.
-  // If an old session exists, sign it out first.
+  // Redirect authenticated users to the dashboard.
   useEffect(() => {
-    let cancelled = false;
+    if (loading) return;
 
-    async function checkSession() {
-      if (loading) return;
-
-      try {
-        if (user) {
-          await signOut();
-          await refreshUser();
-        }
-      } catch (err) {
-        console.error("Session sign-out failed:", err);
-      } finally {
-        if (!cancelled) {
-          setSessionCheckComplete(true);
-        }
-      }
+    if (user) {
+      router.replace("/dashboard");
+    } else {
+      setSessionCheckComplete(true);
     }
-
-    checkSession();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loading, user, refreshUser]);
+  }, [loading, user, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,7 +151,7 @@ export default function LoginPage() {
     }
   };
 
-  if (loading || !sessionCheckComplete) {
+  if (loading || !sessionCheckComplete || user) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-sm text-muted-foreground">

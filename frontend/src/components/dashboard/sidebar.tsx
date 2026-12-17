@@ -17,7 +17,7 @@ import {
 import { useState } from "react"
 
 const navigation = [
-  { name: "Overview", href: "/", icon: LayoutDashboard },
+  { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { name: "Candidates", href: "/candidates", icon: Users },
   { name: "Job Descriptions", href: "/jobs", icon: BriefcaseBusiness },
   { name: "Resume Screening", href: "/screening", icon: FileSearch },
