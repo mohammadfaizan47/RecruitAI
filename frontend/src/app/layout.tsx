@@ -19,6 +19,11 @@ export const metadata: Metadata = {
   title: "RecruitAI | Recruitment Intelligence",
   description:
     "AI-powered recruitment and candidate management platform.",
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "icon.png",
+  },
 };
 
 export default function RootLayout({

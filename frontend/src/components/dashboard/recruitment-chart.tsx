@@ -1,4 +1,5 @@
-"use client"
+
+"use client";
 
 import {
   Area,
@@ -8,7 +9,7 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-} from "recharts"
+} from "recharts";
 
 import {
   Card,
@@ -16,90 +17,109 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card"
+} from "@/components/ui/card";
 
-const data = [
-  { month: "Jan", applications: 120, shortlisted: 42 },
-  { month: "Feb", applications: 180, shortlisted: 65 },
-  { month: "Mar", applications: 150, shortlisted: 58 },
-  { month: "Apr", applications: 240, shortlisted: 95 },
-  { month: "May", applications: 210, shortlisted: 82 },
-  { month: "Jun", applications: 300, shortlisted: 120 },
-  { month: "Jul", applications: 270, shortlisted: 108 },
-]
+export interface MonthlyActivity {
+  month: string;
+  applications: number;
+  evaluations: number;
+}
 
-export function RecruitmentChart() {
+interface RecruitmentChartProps {
+  data: MonthlyActivity[];
+  loading?: boolean;
+}
+
+export function RecruitmentChart({
+  data,
+  loading = false,
+}: RecruitmentChartProps) {
   return (
     <Card className="h-full">
       <CardHeader>
         <CardTitle>Recruitment Overview</CardTitle>
         <CardDescription>
-          Applications and shortlisted candidates over time
+          Actual resume uploads and ATS evaluations from S3
         </CardDescription>
       </CardHeader>
 
       <CardContent>
-        <div className="h-[300px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data}>
-              <defs>
-                <linearGradient id="applications" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="shortlisted" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                </linearGradient>
-              </defs>
+        {loading ? (
+          <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">
+            Loading recruitment activity...
+          </div>
+        ) : data.length === 0 ? (
+          <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">
+            No recruitment activity available yet.
+          </div>
+        ) : (
+          <div className="h-[300px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={data}>
+                <defs>
+                  <linearGradient id="applications" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  </linearGradient>
 
-              <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
+                  <linearGradient id="evaluations" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
 
-              <XAxis
-                dataKey="month"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 12 }}
-              />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
 
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 12 }}
-              />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12 }}
+                />
 
-              <Tooltip />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12 }}
+                  allowDecimals={false}
+                />
 
-              <Area
-                type="monotone"
-                dataKey="applications"
-                stroke="#6366f1"
-                fill="url(#applications)"
-                strokeWidth={2}
-              />
+                <Tooltip />
 
-              <Area
-                type="monotone"
-                dataKey="shortlisted"
-                stroke="#10b981"
-                fill="url(#shortlisted)"
-                strokeWidth={2}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+                <Area
+                  type="monotone"
+                  dataKey="applications"
+                  name="Resume Uploads"
+                  stroke="#6366f1"
+                  fill="url(#applications)"
+                  strokeWidth={2}
+                />
+
+                <Area
+                  type="monotone"
+                  dataKey="evaluations"
+                  name="ATS Evaluations"
+                  stroke="#10b981"
+                  fill="url(#evaluations)"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-6 text-sm">
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
-            Applications
+            Resume Uploads
           </div>
+
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            Shortlisted
+            ATS Evaluations
           </div>
         </div>
       </CardContent>
     </Card>
-  )
+  );
 }

@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -12,27 +13,67 @@ import { Hub } from "aws-amplify/utils";
 import {
   getCurrentUser,
   signOut,
+  fetchUserAttributes,
+  fetchAuthSession,
 } from "aws-amplify/auth";
 
+type AuthUser = {
+  username: string;
+  userId: string;
+  name: string;
+  displayUsername: string;
+  photoUrl: string | null;
+};
+
 type AuthContextType = {
-  user: { username: string } | null;
+  user: AuthUser | null;
   loading: boolean;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
 
-const AuthContext = createContext<AuthContextType | undefined>(
-  undefined
-);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<{ username: string } | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
     try {
-      const currentUser = await getCurrentUser();
-      setUser({ username: currentUser.username });
+      const [currentUser, attributes, session] = await Promise.all([
+        getCurrentUser(),
+        fetchUserAttributes(),
+        fetchAuthSession(),
+      ]);
+
+      let photoUrl: string | null = null;
+      const token = session.tokens?.accessToken?.toString();
+
+      if (token) {
+        try {
+          const response = await fetch("/api/profile/photo", {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            cache: "no-store",
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            photoUrl = data.photoUrl || null;
+          }
+        } catch (error) {
+          console.error("Profile photo loading failed:", error);
+        }
+      }
+
+      setUser({
+        username: currentUser.username,
+        userId: currentUser.userId,
+        name: attributes.name || "",
+        displayUsername: attributes["custom:display_username"] || "",
+        photoUrl,
+      });
     } catch {
       setUser(null);
     }
@@ -43,15 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const checkUser = async () => {
       try {
-        const currentUser = await getCurrentUser();
-
-        if (active) {
-          setUser({ username: currentUser.username });
-        }
-      } catch {
-        if (active) setUser(null);
+        await refreshUser();
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 

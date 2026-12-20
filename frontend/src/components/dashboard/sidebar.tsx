@@ -1,6 +1,9 @@
+
 "use client"
 
 import Link from "next/link"
+import Image from "next/image"
+import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
@@ -8,21 +11,21 @@ import {
   BriefcaseBusiness,
   FileSearch,
   Bot,
-  ChartNoAxesCombined,
-  Settings,
-  Sparkles,
   Menu,
   X,
 } from "lucide-react"
 import { useState } from "react"
+
+const RecruitAIRobot = dynamic(
+  () => import("@/components/dashboard/recruitai-robot"),
+  { ssr: false }
+)
 
 const navigation = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { name: "Candidates", href: "/candidates", icon: Users },
   { name: "Job Descriptions", href: "/jobs", icon: BriefcaseBusiness },
   { name: "Resume Screening", href: "/screening", icon: FileSearch },
-  { name: "AI Assistant", href: "/assistant", icon: Bot },
-  { name: "Analytics", href: "/analytics", icon: ChartNoAxesCombined },
 ]
 
 export function Sidebar() {
@@ -54,16 +57,24 @@ export function Sidebar() {
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
+        {/* Branding */}
         <div className="flex h-16 items-center justify-between border-b px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Sparkles className="h-5 w-5" />
+            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-black">
+              <Image
+                src="/recruitai-sidebar-logo.webp"
+                alt="RecruitAI Logo"
+                fill
+                priority
+                sizes="44px"
+                className="object-cover"
+              />
             </div>
 
             <div>
               <h1 className="font-semibold tracking-tight">RecruitAI</h1>
               <p className="text-xs text-muted-foreground">
-                Recruitment Intelligence
+                AI-Powered Recruitment
               </p>
             </div>
           </div>
@@ -78,6 +89,7 @@ export function Sidebar() {
           </button>
         </div>
 
+        {/* Navigation */}
         <div className="px-4 py-6">
           <p className="mb-3 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Workspace
@@ -106,15 +118,24 @@ export function Sidebar() {
           </nav>
         </div>
 
-        <div className="mt-auto border-t p-4">
-          <Link
-            href="/settings"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Settings className="h-4 w-4" />
-            Settings
-          </Link>
+        {/* Robot Assistant */}
+        <div className="mt-auto px-4 pb-4">
+          <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="h-40 w-full overflow-hidden bg-gradient-to-b from-muted/40 to-background">
+              <RecruitAIRobot />
+            </div>
+
+            <div className="border-t p-3">
+              <Link
+                href="/assistant"
+                onClick={() => setMobileOpen(false)}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <Bot className="h-4 w-4" />
+                Open AI Assistant
+              </Link>
+            </div>
+          </div>
         </div>
       </aside>
     </>

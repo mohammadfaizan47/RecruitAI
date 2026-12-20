@@ -1,159 +1,336 @@
-"use client"
+"use client";
 
-import { useMemo, useState } from "react"
-import Link from "next/link"
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   FileText,
   Upload,
-  Search,
   Play,
   Users,
   CheckCircle2,
   AlertCircle,
+  Search,
   ArrowUpDown,
-} from "lucide-react"
+  Loader2,
+  X,
+  Target,
+  BrainCircuit,
+  BriefcaseBusiness,
+} from "lucide-react";
 
-import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-type Candidate = {
-  id: number
-  name: string
-  email: string
-  role: string
-  score: number
-  matchedSkills: string[]
-  missingSkills: string[]
-  status: string
+interface JobDescription {
+  job_title: string;
+  job_description: string;
+  required_skills: string[];
+  preferred_skills: string[];
+  minimum_experience_years: number;
+  preferred_education: string[];
+  role_category: string | null;
 }
 
-const demoCandidates: Candidate[] = [
-  {
-    id: 1,
-    name: "Aarav Sharma",
-    email: "aarav@example.com",
-    role: "Cloud Engineer",
-    score: 94,
-    matchedSkills: ["AWS", "Docker", "Linux", "Terraform", "Python"],
-    missingSkills: ["Kubernetes"],
-    status: "Shortlisted",
-  },
-  {
-    id: 5,
-    name: "Kabir Malhotra",
-    email: "kabir@example.com",
-    role: "Cloud Engineer",
-    score: 89,
-    matchedSkills: ["AWS", "Linux", "Docker", "Python"],
-    missingSkills: ["Terraform", "Kubernetes"],
-    status: "Shortlisted",
-  },
-  {
-    id: 3,
-    name: "Rohan Mehta",
-    email: "rohan@example.com",
-    role: "Data Analyst",
-    score: 76,
-    matchedSkills: ["SQL", "Python", "Excel"],
-    missingSkills: ["Power BI", "Tableau"],
-    status: "Under Review",
-  },
-  {
-    id: 4,
-    name: "Ananya Singh",
-    email: "ananya@example.com",
-    role: "Backend Developer",
-    score: 68,
-    matchedSkills: ["Python", "SQL", "Git"],
-    missingSkills: ["Docker", "AWS", "Redis"],
-    status: "Pending",
-  },
-]
+interface CandidateProfile {
+  full_name: string | null;
+  email: string | null;
+  phone?: string | null;
+  technical_skills: string[];
+  total_experience_years: number | null;
+}
 
-const jobs = [
-  "Cloud Engineer",
-  "Frontend Developer",
-  "Data Analyst",
-  "Backend Developer",
-]
+interface ATSResult {
+  candidate_name: string;
+  job_title: string;
+  overall_score: number;
+  score_breakdown: {
+    required_skills: number;
+    semantic_similarity: number;
+    experience: number;
+    projects: number;
+    education: number;
+    preferred_skills: number;
+  };
+  matched_required_skills: string[];
+  missing_required_skills: string[];
+  matched_preferred_skills: string[];
+  missing_preferred_skills: string[];
+  scoring_coverage: number;
+}
+
+interface ScreeningResult {
+  candidateId: string;
+  evaluationId: string;
+  profile: CandidateProfile;
+  ats: ATSResult;
+  fileName: string;
+}
+
+interface FileStatus {
+  fileName: string;
+  status: "Pending" | "Processing" | "Completed" | "Failed";
+  message?: string;
+}
+
+function parseSkills(value: string): string[] {
+  return value
+    .split(",")
+    .map((skill) => skill.trim())
+    .filter(Boolean);
+}
+
+function ScoreBar({
+  label,
+  value,
+}: {
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-semibold tabular-nums">
+          {Number(value ?? 0).toFixed(1)}%
+        </span>
+      </div>
+      <Progress value={Math.min(100, Math.max(0, value ?? 0))} />
+    </div>
+  );
+}
 
 export default function ScreeningPage() {
-  const [selectedJob, setSelectedJob] = useState("Cloud Engineer")
-  const [files, setFiles] = useState<File[]>([])
-  const [screeningStarted, setScreeningStarted] = useState(false)
-  const [searchQuery, setSearchQuery] = useState("")
-  const [sortOrder, setSortOrder] = useState("highest")
-  const [selectedCandidates, setSelectedCandidates] = useState<number[]>([])
+  const [jobTitle, setJobTitle] = useState("Junior Cloud Engineer");
+  const [jobDescription, setJobDescription] = useState("");
+  const [requiredSkills, setRequiredSkills] = useState(
+    "AWS, EC2, S3, IAM, VPC, Linux, Python, Networking"
+  );
+  const [preferredSkills, setPreferredSkills] = useState(
+    "Docker, Terraform, Git, CloudWatch, Route 53, CI/CD"
+  );
+  const [minimumExperience, setMinimumExperience] = useState("0");
+  const [preferredEducation, setPreferredEducation] = useState("");
+  const [roleCategory, setRoleCategory] = useState("Cloud Engineering");
 
-  const filteredCandidates = useMemo(() => {
-    let results = demoCandidates.filter((candidate) => {
-      const matchesSearch =
-        candidate.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        candidate.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        candidate.role.toLowerCase().includes(searchQuery.toLowerCase())
+  const [files, setFiles] = useState<File[]>([]);
+  const [results, setResults] = useState<ScreeningResult[]>([]);
+  const [fileStatuses, setFileStatuses] = useState<FileStatus[]>([]);
 
-      const matchesJob =
-        candidate.role.toLowerCase() === selectedJob.toLowerCase()
+  const [isScreening, setIsScreening] = useState(false);
+  const [screeningError, setScreeningError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState("highest");
 
-      return matchesSearch && matchesJob
-    })
+  const filteredResults = useMemo(() => {
+    const filtered = results.filter((result) => {
+      const query = searchQuery.toLowerCase();
 
-    results = [...results].sort((a, b) =>
+      return (
+        (result.profile.full_name ?? "").toLowerCase().includes(query) ||
+        (result.profile.email ?? "").toLowerCase().includes(query) ||
+        result.fileName.toLowerCase().includes(query)
+      );
+    });
+
+    return [...filtered].sort((a, b) =>
       sortOrder === "highest"
-        ? b.score - a.score
-        : a.score - b.score
-    )
+        ? b.ats.overall_score - a.ats.overall_score
+        : a.ats.overall_score - b.ats.overall_score
+    );
+  }, [results, searchQuery, sortOrder]);
 
-    return results
-  }, [searchQuery, selectedJob, sortOrder])
+  const completedCount = fileStatuses.filter(
+    (item) => item.status === "Completed"
+  ).length;
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const uploadedFiles = Array.from(event.target.files ?? [])
-    setFiles((previous) => [...previous, ...uploadedFiles])
-    setScreeningStarted(false)
-  }
+  const failedCount = fileStatuses.filter(
+    (item) => item.status === "Failed"
+  ).length;
 
-  const toggleCandidate = (id: number) => {
-    setSelectedCandidates((previous) =>
-      previous.includes(id)
-        ? previous.filter((candidateId) => candidateId !== id)
-        : [...previous, id]
-    )
-  }
+  const handleFileChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const selectedFiles = Array.from(event.target.files ?? []);
 
-  const toggleAllCandidates = () => {
-    if (selectedCandidates.length === filteredCandidates.length) {
-      setSelectedCandidates([])
-    } else {
-      setSelectedCandidates(filteredCandidates.map((candidate) => candidate.id))
+    const validFiles = selectedFiles.filter((file) => {
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      return (
+        (extension === "pdf" || extension === "docx") &&
+        file.size <= 5 * 1024 * 1024
+      );
+    });
+
+    setFiles((previous) => {
+      const combined = [...previous, ...validFiles];
+      return combined.filter(
+        (file, index, array) =>
+          array.findIndex(
+            (item) =>
+              item.name === file.name && item.size === file.size
+          ) === index
+      );
+    });
+
+    setScreeningError(
+      selectedFiles.length !== validFiles.length
+        ? "Only PDF and DOCX files up to 5 MB are supported. Invalid files were excluded."
+        : null
+    );
+
+    event.target.value = "";
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((previous) => previous.filter((_, i) => i !== index));
+  };
+
+  const updateFileStatus = (
+    fileName: string,
+    status: FileStatus["status"],
+    message?: string
+  ) => {
+    setFileStatuses((previous) =>
+      previous.map((item) =>
+        item.fileName === fileName
+          ? { ...item, status, message }
+          : item
+      )
+    );
+  };
+
+  const startScreening = async () => {
+    if (!files.length) {
+      setScreeningError("Please upload at least one resume.");
+      return;
     }
-  }
 
-  const getScoreColor = (score: number) => {
-    if (score >= 85) return "text-green-600"
-    if (score >= 70) return "text-yellow-600"
-    return "text-red-600"
-  }
+    if (!jobTitle.trim() || !jobDescription.trim()) {
+      setScreeningError(
+        "Please enter the job title and job description."
+      );
+      return;
+    }
 
-  const getStatusVariant = (status: string) => {
-    if (status === "Shortlisted") return "default"
-    if (status === "Under Review") return "secondary"
-    return "outline"
-  }
+    const experience = Number(minimumExperience);
+
+    if (!Number.isFinite(experience) || experience < 0) {
+      setScreeningError("Enter a valid minimum experience.");
+      return;
+    }
+
+    const job: JobDescription = {
+      job_title: jobTitle.trim(),
+      job_description: jobDescription.trim(),
+      required_skills: parseSkills(requiredSkills),
+      preferred_skills: parseSkills(preferredSkills),
+      minimum_experience_years: experience,
+      preferred_education: parseSkills(preferredEducation),
+      role_category: roleCategory.trim() || null,
+    };
+
+    setIsScreening(true);
+    setScreeningError(null);
+    setResults([]);
+
+    setFileStatuses(
+      files.map((file) => ({
+        fileName: file.name,
+        status: "Pending",
+      }))
+    );
+
+    const screeningResults: ScreeningResult[] = [];
+
+    for (const file of files) {
+      try {
+        updateFileStatus(file.name, "Processing");
+
+        // Step 1: Upload and parse the resume.
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const parseResponse = await fetch(
+          `${API_URL}/api/candidates/parse`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        if (!parseResponse.ok) {
+          const errorData = await parseResponse.json().catch(() => null);
+          throw new Error(
+            errorData?.detail || `Resume parsing failed (${parseResponse.status})`
+          );
+        }
+
+        const parseData = await parseResponse.json();
+
+        const candidateId = parseData.candidate_id;
+        const profile = parseData.profile as CandidateProfile;
+
+        if (!candidateId || !profile) {
+          throw new Error("The backend returned an invalid candidate profile.");
+        }
+
+        // Step 2: Evaluate the candidate against the selected job.
+        const evaluationResponse = await fetch(
+          `${API_URL}/api/candidates/${candidateId}/evaluate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(job),
+          }
+        );
+
+        if (!evaluationResponse.ok) {
+          const errorData = await evaluationResponse.json().catch(() => null);
+          throw new Error(
+            errorData?.detail ||
+              `ATS evaluation failed (${evaluationResponse.status})`
+          );
+        }
+
+        const evaluationData = await evaluationResponse.json();
+
+        const ats = evaluationData.ats_result as ATSResult;
+
+        if (!ats || typeof ats.overall_score !== "number") {
+          throw new Error("The backend returned an invalid ATS evaluation.");
+        }
+
+        screeningResults.push({
+          candidateId,
+          evaluationId: evaluationData.evaluation_id,
+          profile,
+          ats,
+          fileName: file.name,
+        });
+
+        updateFileStatus(file.name, "Completed");
+        setResults([...screeningResults]);
+      } catch (error) {
+        updateFileStatus(
+          file.name,
+          "Failed",
+          error instanceof Error ? error.message : "Screening failed."
+        );
+      }
+    }
+
+    setIsScreening(false);
+  };
 
   return (
     <DashboardShell>
@@ -163,10 +340,11 @@ export default function ScreeningPage() {
             Resume Screening
           </h1>
           <p className="mt-2 text-muted-foreground">
-            Upload resumes and evaluate candidates against your job requirements.
+            Upload resumes and evaluate candidates using RecruitAI's ATS engine.
           </p>
         </div>
 
+        {/* Screening Metrics */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
             <CardContent className="flex items-center gap-4 p-6">
@@ -174,7 +352,9 @@ export default function ScreeningPage() {
                 <FileText className="h-6 w-6 text-primary" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Uploaded Resumes</p>
+                <p className="text-sm text-muted-foreground">
+                  Uploaded Resumes
+                </p>
                 <p className="text-2xl font-bold">{files.length}</p>
               </div>
             </CardContent>
@@ -186,263 +366,490 @@ export default function ScreeningPage() {
                 <Users className="h-6 w-6 text-blue-500" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Demo Candidates</p>
-                <p className="text-2xl font-bold">{demoCandidates.length}</p>
+                <p className="text-sm text-muted-foreground">
+                  Evaluated Candidates
+                </p>
+                <p className="text-2xl font-bold">{completedCount}</p>
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardContent className="flex items-center gap-4 p-6">
-              <div className="rounded-lg bg-green-500/10 p-3">
-                <CheckCircle2 className="h-6 w-6 text-green-600" />
+              <div className="rounded-lg bg-emerald-500/10 p-3">
+                <CheckCircle2 className="h-6 w-6 text-emerald-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Shortlisted</p>
-                <p className="text-2xl font-bold">
-                  {demoCandidates.filter(
-                    (candidate) => candidate.status === "Shortlisted"
-                  ).length}
+                <p className="text-sm text-muted-foreground">
+                  Failed Screenings
                 </p>
+                <p className="text-2xl font-bold">{failedCount}</p>
               </div>
             </CardContent>
           </Card>
         </div>
 
+        {/* Job Description */}
         <Card>
           <CardHeader>
-            <CardTitle>Upload Resumes</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <BriefcaseBusiness className="h-5 w-5" />
+              Job Requirements
+            </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Select PDF or DOCX resumes to prepare a screening session.
+              Define the role and requirements used by the ATS engine.
             </p>
           </CardHeader>
 
           <CardContent className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
+                <label className="text-sm font-medium">Job Title</label>
+                <Input
+                  value={jobTitle}
+                  onChange={(event) => setJobTitle(event.target.value)}
+                  placeholder="e.g. Junior Cloud Engineer"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Role Category</label>
+                <Input
+                  value={roleCategory}
+                  onChange={(event) => setRoleCategory(event.target.value)}
+                  placeholder="e.g. Cloud Engineering"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Job Description</label>
+              <Textarea
+                value={jobDescription}
+                onChange={(event) => setJobDescription(event.target.value)}
+                placeholder="Describe responsibilities, expectations, and qualifications..."
+                rows={5}
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
                 <label className="text-sm font-medium">
-                  Select Job Description
+                  Required Skills
                 </label>
-                <Select value={selectedJob} onValueChange={setSelectedJob}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a job" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {jobs.map((job) => (
-                      <SelectItem key={job} value={job}>
-                        {job}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Textarea
+                  value={requiredSkills}
+                  onChange={(event) => setRequiredSkills(event.target.value)}
+                  placeholder="AWS, EC2, S3, Linux, Python"
+                  rows={3}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Separate skills with commas.
+                </p>
               </div>
 
               <div className="space-y-2">
                 <label className="text-sm font-medium">
-                  Upload Resume Files
+                  Preferred Skills
                 </label>
-                <Input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  multiple
-                  onChange={handleFileChange}
+                <Textarea
+                  value={preferredSkills}
+                  onChange={(event) => setPreferredSkills(event.target.value)}
+                  placeholder="Docker, Terraform, Git"
+                  rows={3}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Separate skills with commas.
+                </p>
               </div>
             </div>
 
-            {files.length > 0 && (
-              <div className="rounded-lg border p-4">
-                <p className="mb-3 text-sm font-medium">
-                  Selected files ({files.length})
-                </p>
-                <div className="space-y-2">
-                  {files.map((file, index) => (
-                    <div
-                      key={`${file.name}-${index}`}
-                      className="flex items-center gap-2 text-sm text-muted-foreground"
-                    >
-                      <FileText className="h-4 w-4" />
-                      <span className="truncate">{file.name}</span>
-                      <button
-                        type="button"
-                        className="ml-auto text-destructive"
-                        onClick={() =>
-                          setFiles((previous) =>
-                            previous.filter((_, fileIndex) => fileIndex !== index)
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">
+                  Minimum Experience (Years)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={minimumExperience}
+                  onChange={(event) =>
+                    setMinimumExperience(event.target.value)
+                  }
+                />
               </div>
-            )}
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => setScreeningStarted(true)}>
-                <Play className="mr-2 h-4 w-4" />
-                Start Resume Screening
-              </Button>
-
-              <p className="text-xs text-muted-foreground">
-                Demo mode: uploaded files are not parsed yet.
-              </p>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">
+                  Preferred Education
+                </label>
+                <Input
+                  value={preferredEducation}
+                  onChange={(event) =>
+                    setPreferredEducation(event.target.value)
+                  }
+                  placeholder="BCA, B.Tech, MCA"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Separate qualifications with commas.
+                </p>
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        {screeningStarted && (
-          <div className="space-y-5">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        {/* Resume Upload */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5" />
+              Upload Resumes
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Upload PDF or DOCX resumes. Each resume is parsed and evaluated
+              individually using the backend ATS engine.
+            </p>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <Input
+              type="file"
+              accept=".pdf,.docx"
+              multiple
+              disabled={isScreening}
+              onChange={handleFileChange}
+            />
+
+            <p className="text-xs text-muted-foreground">
+              Supported formats: PDF and DOCX. Maximum file size: 5 MB each.
+            </p>
+
+            {files.length > 0 && (
+              <div className="space-y-3 rounded-lg border p-4">
+                <p className="text-sm font-medium">
+                  Selected files ({files.length})
+                </p>
+
+                {files.map((file, index) => (
+                  <div
+                    key={`${file.name}-${index}`}
+                    className="flex items-center gap-3 text-sm"
+                  >
+                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {file.name}
+                    </span>
+
+                    {!isScreening && (
+                      <button
+                        type="button"
+                        onClick={() => removeFile(index)}
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {screeningError && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                {screeningError}
+              </div>
+            )}
+
+            <Button
+              onClick={startScreening}
+              disabled={isScreening || files.length === 0}
+            >
+              {isScreening ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Processing Resumes...
+                </>
+              ) : (
+                <>
+                  <Play className="mr-2 h-4 w-4" />
+                  Start ATS Screening
+                </>
+              )}
+            </Button>
+
+            {fileStatuses.length > 0 && (
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="text-sm font-semibold">
+                  Screening Progress
+                </h3>
+
+                {fileStatuses.map((item, index) => (
+                  <div
+                    key={`${item.fileName}-${index}`}
+                    className="flex items-start justify-between gap-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{item.fileName}</p>
+                      {item.message && (
+                        <p className="mt-1 text-xs text-destructive">
+                          {item.message}
+                        </p>
+                      )}
+                    </div>
+
+                    <Badge
+                      variant={
+                        item.status === "Completed"
+                          ? "default"
+                          : item.status === "Failed"
+                            ? "destructive"
+                            : "secondary"
+                      }
+                    >
+                      {item.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Actual ATS Results */}
+        {results.length > 0 && (
+          <section className="space-y-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-xl font-semibold">Screening Results</h2>
+                <h2 className="text-xl font-semibold">
+                  ATS Screening Results
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                  Sample results for {selectedJob}
+                  Actual results returned by your FastAPI ATS engine.
                 </p>
               </div>
 
               <Badge variant="secondary">
-                {filteredCandidates.length} candidates found
+                {results.length} evaluated candidates
               </Badge>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  placeholder="Search candidates..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                />
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                placeholder="Search candidates..."
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
 
-              <Select value={sortOrder} onValueChange={setSortOrder}>
-                <SelectTrigger className="w-full sm:w-[190px]">
-                  <ArrowUpDown className="mr-2 h-4 w-4" />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="highest">Highest score first</SelectItem>
-                  <SelectItem value="lowest">Lowest score first</SelectItem>
-                </SelectContent>
-              </Select>
+              <select
+                value={sortOrder}
+                onChange={(event) => setSortOrder(event.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="highest">Highest score first</option>
+                <option value="lowest">Lowest score first</option>
+              </select>
             </div>
 
-            <Card>
-              <CardContent className="p-0">
-                <div className="flex items-center gap-3 border-b p-4">
-                  <Checkbox
-                    checked={
-                      filteredCandidates.length > 0 &&
-                      selectedCandidates.length === filteredCandidates.length
-                    }
-                    onCheckedChange={toggleAllCandidates}
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    Select all candidates
-                  </span>
-                  {selectedCandidates.length > 0 && (
-                    <Badge variant="secondary">
-                      {selectedCandidates.length} selected
-                    </Badge>
-                  )}
-                </div>
+            {filteredResults.map((result) => (
+              <Card key={result.evaluationId}>
+                <CardHeader>
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div>
+                      <CardTitle className="text-lg">
+                        <Link
+                          href={`/candidates/${result.candidateId}`}
+                          className="text-primary hover:underline"
+                        >
+                          {result.profile.full_name || "Unnamed Candidate"}
+                        </Link>
+                      </CardTitle>
 
-                <div className="divide-y">
-                  {filteredCandidates.map((candidate) => (
-                    <div key={candidate.id} className="space-y-4 p-5">
-                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                        <div className="flex items-start gap-3">
-                          <Checkbox
-                            checked={selectedCandidates.includes(candidate.id)}
-                            onCheckedChange={() => toggleCandidate(candidate.id)}
-                          />
-
-                          <div>
-                            <Link
-                              href={`/candidates/${candidate.id}`}
-                              className="inline-block cursor-pointer text-base font-semibold text-primary hover:underline"
-                            >
-                              {candidate.name}
-                            </Link>
-
-                            <p className="text-sm text-muted-foreground">
-                              {candidate.email}
-                            </p>
-                            <p className="mt-1 text-sm">{candidate.role}</p>
-                          </div>
-                        </div>
-
-                        <div className="sm:text-right">
-                          <p className={`text-2xl font-bold ${getScoreColor(candidate.score)}`}>
-                            {candidate.score}%
-                          </p>
-                          <Badge variant={getStatusVariant(candidate.status)}>
-                            {candidate.status}
-                          </Badge>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">
-                            ATS Match Score
-                          </span>
-                          <span className="font-medium">{candidate.score}%</span>
-                        </div>
-                        <Progress value={candidate.score} />
-                      </div>
-
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <div>
-                          <p className="mb-2 flex items-center gap-2 text-sm font-medium">
-                            <CheckCircle2 className="h-4 w-4 text-green-600" />
-                            Matched Skills
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {candidate.matchedSkills.map((skill) => (
-                              <Badge key={skill} variant="secondary">
-                                {skill}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div>
-                          <p className="mb-2 flex items-center gap-2 text-sm font-medium">
-                            <AlertCircle className="h-4 w-4 text-yellow-600" />
-                            Missing Skills
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {candidate.missingSkills.map((skill) => (
-                              <Badge key={skill} variant="outline">
-                                {skill}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {filteredCandidates.length === 0 && (
-                    <div className="p-10 text-center">
-                      <Upload className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-                      <p className="font-medium">No candidates found</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Try changing the selected job or search term.
+                        {result.profile.email || "Email not available"}
+                      </p>
+
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {result.fileName}
+                      </p>
+
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {result.ats.job_title}
                       </p>
                     </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+
+                    <div className="sm:text-right">
+                      <p className="text-3xl font-bold tabular-nums">
+                        {result.ats.overall_score.toFixed(2)}%
+                      </p>
+                      <Badge variant="secondary">ATS Match Score</Badge>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-6">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">
+                        Experience
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {result.profile.total_experience_years ?? "Not specified"}
+                        {result.profile.total_experience_years !== null &&
+                          " years"}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">
+                        Required Skills
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {result.ats.matched_required_skills.length}/
+                        {result.ats.matched_required_skills.length +
+                          result.ats.missing_required_skills.length}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">
+                        Scoring Coverage
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {result.ats.scoring_coverage}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold">
+                      <Target className="h-4 w-4" />
+                      ATS Score Breakdown
+                    </h3>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <ScoreBar
+                        label="Required Skills"
+                        value={result.ats.score_breakdown.required_skills}
+                      />
+                      <ScoreBar
+                        label="Semantic Similarity"
+                        value={result.ats.score_breakdown.semantic_similarity}
+                      />
+                      <ScoreBar
+                        label="Project Relevance"
+                        value={result.ats.score_breakdown.projects}
+                      />
+                      <ScoreBar
+                        label="Experience"
+                        value={result.ats.score_breakdown.experience}
+                      />
+                      <ScoreBar
+                        label="Education"
+                        value={result.ats.score_breakdown.education}
+                      />
+                      <ScoreBar
+                        label="Preferred Skills"
+                        value={result.ats.score_breakdown.preferred_skills}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="space-y-3">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        Matched Required Skills
+                      </h3>
+
+                      <div className="flex flex-wrap gap-2">
+                        {result.ats.matched_required_skills.length > 0 ? (
+                          result.ats.matched_required_skills.map((skill) => (
+                            <Badge key={skill} variant="secondary">
+                              {skill}
+                            </Badge>
+                          ))
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            No matched required skills identified.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold">
+                        <AlertCircle className="h-4 w-4 text-amber-600" />
+                        Missing Required Skills
+                      </h3>
+
+                      <div className="flex flex-wrap gap-2">
+                        {result.ats.missing_required_skills.length > 0 ? (
+                          result.ats.missing_required_skills.map((skill) => (
+                            <Badge key={skill} variant="outline">
+                              {skill}
+                            </Badge>
+                          ))
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            No missing required skills identified.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="text-sm font-semibold">
+                        Matched Preferred Skills
+                      </h3>
+
+                      <div className="flex flex-wrap gap-2">
+                        {result.ats.matched_preferred_skills.map((skill) => (
+                          <Badge key={skill} variant="secondary">
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="text-sm font-semibold">
+                        Missing Preferred Skills
+                      </h3>
+
+                      <div className="flex flex-wrap gap-2">
+                        {result.ats.missing_preferred_skills.map((skill) => (
+                          <Badge key={skill} variant="outline">
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
+                    <BrainCircuit className="mt-0.5 h-4 w-4 shrink-0" />
+                    A missing skill means it was not identified in the available
+                    resume evidence. It does not prove the candidate lacks that
+                    skill. ATS scores are prototype matching scores, not hiring
+                    probabilities.
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+
+            {filteredResults.length === 0 && (
+              <Card>
+                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                  No candidates match your search.
+                </CardContent>
+              </Card>
+            )}
+          </section>
         )}
       </div>
     </DashboardShell>
-  )
+  );
 }
