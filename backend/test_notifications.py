@@ -1,4 +1,3 @@
-## This code is from https://github.com/mohammadfaizan47/RecruitAI/tree/main/backend
 from app.services.s3_service import (
     create_notification,
     list_notifications,
