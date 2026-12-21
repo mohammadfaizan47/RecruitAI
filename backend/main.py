@@ -1,3 +1,4 @@
+# This is path for this code https://github.com/mohammadfaizan47/RecruitAI/blob/main/backend/main.py
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
